@@ -134,6 +134,24 @@
           <div id="dictionaryPopoverContent" class="dictionary-popover-content"></div>
           <a id="dictionaryPopoverLink" class="dictionary-popover-link">Open dictionary entry</a>
         </aside>
+        <aside
+          id="strongsPopover"
+          class="dictionary-popover strongs-popover"
+          role="dialog"
+          aria-label="Strong’s definition"
+          aria-live="polite"
+          hidden
+        >
+          <div class="dictionary-popover-header">
+            <div>
+              <h2 id="strongsPopoverNumber"></h2>
+              <p id="strongsPopoverLemma" class="strongs-lemma" dir="auto"></p>
+            </div>
+            <button type="button" id="strongsPopoverClose" class="secondary" aria-label="Close Strong’s definition">×</button>
+          </div>
+          <div id="strongsPopoverContent" class="dictionary-popover-content"></div>
+          <a id="strongsPopoverLink" class="dictionary-popover-link" target="_blank" rel="noopener">Open Strong’s entry</a>
+        </aside>
       </main>
 
       <footer id="displayOptions" class="display-options-dock" aria-label="Display options">
@@ -190,6 +208,11 @@
           <div class="display-option-item">
             <button type="button" class="display-option-button" data-option-control="showDefinitions" data-option-label="Definitions"></button>
             <input id="showDefinitions" type="checkbox" checked hidden />
+          </div>
+
+          <div class="display-option-item">
+            <button type="button" class="display-option-button" data-option-control="showStrongs" data-option-label="Strong’s"></button>
+            <input id="showStrongs" type="checkbox" hidden />
           </div>
 
           <div id="preserveNotesRow" class="display-option-item" hidden>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Strong’s {{ entry.number }} | Bible Study</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20261229-strongs" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  </head>
+  <body>
+    <script>
+      document.body.classList.toggle('dark', localStorage.getItem('bibleapp-theme') === 'dark');
+    </script>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="app-brand">
+          <span class="app-icon-wrap"><img class="app-icon" src="/favicon.ico" alt="" /></span>
+          <h1>Bible Study</h1>
+        </div>
+        <div class="topbar-actions">
+          <a class="help-link" href="/">Bible search</a>
+          <a class="help-link" href="/dictionary">Webster’s dictionary</a>
+          <a class="help-link" href="/help">Help</a>
+          <button type="button" id="themeToggle" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">Dark mode</button>
+        </div>
+      </header>
+      <main class="container strongs-page">
+        <p><a href="javascript:history.back()">← Back</a></p>
+        <section class="strongs-entry-card" aria-labelledby="strongsTitle">
+          <p class="strongs-number-label">Strong’s number</p>
+          <h2 id="strongsTitle">{{ entry.number }}</h2>
+          <p class="strongs-lemma" dir="{% if entry.number.startswith('H') %}rtl{% else %}ltr{% endif %}">{{ entry.lemma or 'Lemma unavailable' }}</p>
+          <dl class="strongs-entry-details">
+            {% if entry.xlit %}<div><dt>Transliteration</dt><dd>{{ entry.xlit }}</dd></div>{% endif %}
+            {% if entry.pronounce %}<div><dt>Pronunciation</dt><dd>{{ entry.pronounce }}</dd></div>{% endif %}
+            <div class="strongs-definition"><dt>Definition</dt><dd>{{ entry.description or 'Definition unavailable.' }}</dd></div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="strongsUsageTitle">
+          <h2 id="strongsUsageTitle">KJV usage</h2>
+          <p class="strongs-usage-summary">
+            {{ entry.translated_word_count }} tagged word occurrence{% if entry.translated_word_count != 1 %}s{% endif %}
+            in {{ entry.usages|length }} verse{% if entry.usages|length != 1 %}s{% endif %}.
+          </p>
+          {% if entry.translated_words %}
+          <div class="strongs-translations">
+            <h3>English translations</h3>
+            <ul>
+              {% for translation in entry.translated_words %}
+              <li><span>{{ translation.word }}</span><span>{{ translation.count }}</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+          {% if entry.usages %}
+          <ol class="strongs-usage-list">
+            {% for usage in entry.usages %}
+            <li>
+              <a href="{{ usage.url }}">{{ usage.reference }}</a>
+              {% if usage.words %}<span class="strongs-usage-words">{{ usage.words|join(', ') }}</span>{% endif %}
+              <p>{{ usage.text }}</p>
+            </li>
+            {% endfor %}
+          </ol>
+          {% else %}
+          <p>No tagged KJV occurrences were found.</p>
+          {% endif %}
+        </section>
+      </main>
+    </div>
+    <script>
+      const themeButton = document.getElementById('themeToggle');
+      const syncThemeButton = () => {
+        const dark = document.body.classList.contains('dark');
+        themeButton.textContent = dark ? 'Light mode' : 'Dark mode';
+        themeButton.setAttribute('aria-pressed', String(dark));
+      };
+      syncThemeButton();
+      themeButton.addEventListener('click', () => {
+        const next = document.body.classList.contains('dark') ? 'light' : 'dark';
+        document.body.classList.toggle('dark', next === 'dark');
+        localStorage.setItem('bibleapp-theme', next);
+        syncThemeButton();
+      });
+    </script>
+  </body>
+</html>

@@ -20,8 +20,17 @@ from .runtime_paths import (
     DICTIONARY_PATH,
     ICON_PATH,
     LEADERBOARD_PATH as DEFAULT_LEADERBOARD_PATH,
+    STRONGS_LEXICON_PATH,
     STATIC_DIR,
     TEMPLATE_DIR,
+)
+from .strongs_store import (
+    lexicon_entries,
+    normalize_strongs_code,
+    parse_strongs_markers,
+    strong_spans_for_text,
+    strongs_for_english_words,
+    strongs_usages,
 )
 
 from docx import Document
@@ -176,6 +185,11 @@ class SearchRequest(BaseModel):
     preserve_notes: bool = False
     context_window: int = 0
     show_red_letters: bool = True
+    show_strongs: bool = False
+
+
+class StrongEnglishWordsRequest(BaseModel):
+    words: list[str]
 
 
 def get_conn():
@@ -183,6 +197,14 @@ def get_conn():
         raise FileNotFoundError(f"Database not found: {DB_PATH}")
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.create_function(
+        "strip_strongs",
+        1,
+        lambda value: re.sub(r"\{[HG]\d+\}", "", str(value or "")),
+        deterministic=True,
+    )
+    if STRONGS_LEXICON_PATH.is_file():
+        conn.execute("ATTACH DATABASE ? AS lexicon", (str(STRONGS_LEXICON_PATH),))
     return conn
 
 
@@ -731,6 +753,17 @@ def has_fts_table(cur):
     return cur.fetchone() is not None
 
 
+def has_strongs_markers(cur):
+    cur.execute(
+        f"""
+        SELECT 1 FROM {DB_TABLE}
+        WHERE instr({COL_TEXT}, '{{H') > 0 OR instr({COL_TEXT}, '{{G') > 0
+        LIMIT 1
+        """
+    )
+    return cur.fetchone() is not None
+
+
 def build_fts_query(search_text, search_mode):
     if search_mode == "Phrase":
         escaped = search_text.replace('"', '""')
@@ -786,6 +819,7 @@ def get_fts_text_rows(cur, search_text, selected_books, search_mode):
 
 def get_sqlite_text_rows(cur, search_text, selected_books, search_mode, case_sensitive):
     placeholders = ",".join("?" for _ in selected_books)
+    text_column = f"strip_strongs({COL_TEXT})" if has_strongs_markers(cur) else COL_TEXT
 
     base_query = f"""
         SELECT {COL_ID}, {COL_BOOK}, {COL_CHAPTER}, {COL_VERSE}, {COL_TEXT}
@@ -804,13 +838,13 @@ def get_sqlite_text_rows(cur, search_text, selected_books, search_mode, case_sen
 
     if search_mode == "Phrase":
         if literal_apostrophe_query:
-            base_query += f" AND ({COL_TEXT} LIKE ? ESCAPE '\\')"
+            base_query += f" AND ({text_column} LIKE ? ESCAPE '\\')"
             params.append(f"%{search_text}%")
         elif case_sensitive:
-            base_query += f" AND instr({COL_TEXT}, ?) > 0"
+            base_query += f" AND instr({text_column}, ?) > 0"
             params.append(search_text)
         else:
-            base_query += f" AND instr(lower({COL_TEXT}), lower(?)) > 0"
+            base_query += f" AND instr(lower({text_column}), lower(?)) > 0"
             params.append(search_text)
     else:
         words = search_text.split()
@@ -822,13 +856,13 @@ def get_sqlite_text_rows(cur, search_text, selected_books, search_mode, case_sen
 
         for word in words:
             if literal_apostrophe_query:
-                clauses.append(f"({COL_TEXT} LIKE ? ESCAPE '\\')")
+                clauses.append(f"({text_column} LIKE ? ESCAPE '\\')")
                 params.append(f"%{word}%")
             elif case_sensitive:
-                clauses.append(f"instr({COL_TEXT}, ?) > 0")
+                clauses.append(f"instr({text_column}, ?) > 0")
                 params.append(word)
             else:
-                clauses.append(f"instr(lower({COL_TEXT}), lower(?)) > 0")
+                clauses.append(f"instr(lower({text_column}), lower(?)) > 0")
                 params.append(word)
 
         base_query += " AND (" + joiner.join(clauses) + ")"
@@ -1021,13 +1055,19 @@ def get_highlight_spans(text, regexes, do_highlight):
 
 
 def normalize_row(row, suppress_paragraph):
+    raw_text = str(row[COL_TEXT])
+    text_without_strongs, strongs_annotations = parse_strongs_markers(raw_text)
+    cleaned_text = clean_text(text_without_strongs, suppress_paragraph)
+    visible_text = cleaned_text.replace("‹", "").replace("›", "")
     return {
         "id": int(row[COL_ID]),
         "book": int(row[COL_BOOK]),
         "chapter": int(row[COL_CHAPTER]),
         "verse": int(row[COL_VERSE]),
-        "text": row[COL_TEXT],
-        "cleaned_text": clean_text(row[COL_TEXT], suppress_paragraph),
+        "text": raw_text,
+        "cleaned_text": cleaned_text,
+        "strongs_annotations": strongs_annotations,
+        "strong_spans": strong_spans_for_text(strongs_annotations, visible_text),
         "suppress_paragraph": bool(suppress_paragraph)
     }
 
@@ -1050,7 +1090,8 @@ def build_verse_items(rows, reference_style, reference_position, regexes, do_hig
             "verse": row["verse"],
             "reference_position": reference_position,
             "highlight_spans": get_highlight_spans(row["cleaned_text"].replace("‹", "").replace("›", ""), regexes, do_highlight),
-            "segments": parse_red_letter_segments(row["cleaned_text"], show_red_letters)
+            "segments": parse_red_letter_segments(row["cleaned_text"], show_red_letters),
+            "strong_spans": row.get("strong_spans", [])
         })
     return items
 
@@ -1087,7 +1128,8 @@ def build_passage_items(rows, reference_style, reference_position, regexes, do_h
             for part in split_paragraph_parts(row["text"], row.get("suppress_paragraph", False)):
                 paragraph_segments.append(part)
 
-        passage_text_raw = "\n\n".join(paragraph_segments).strip()
+        passage_markup = "\n\n".join(paragraph_segments).strip()
+        passage_text_raw, strongs_annotations = parse_strongs_markers(passage_markup)
         passage_text_clean = passage_text_raw.replace("‹", "").replace("›", "")
         reference = get_range_reference(book, chapter, verse_start, verse_end, reference_style)
 
@@ -1099,7 +1141,8 @@ def build_passage_items(rows, reference_style, reference_position, regexes, do_h
             "verse": verse_start,
             "reference_position": reference_position,
             "highlight_spans": get_highlight_spans(passage_text_clean, regexes, do_highlight),
-            "segments": parse_red_letter_segments(passage_text_raw, show_red_letters)
+            "segments": parse_red_letter_segments(passage_text_raw, show_red_letters),
+            "strong_spans": strong_spans_for_text(strongs_annotations, passage_text_clean)
         })
     return items
 
@@ -1128,14 +1171,16 @@ def split_paragraphs_from_rows(rows, show_red_letters):
             if not part:
                 continue
 
-            segments = parse_red_letter_segments(part, show_red_letters)
+            part_without_strongs, strongs_annotations = parse_strongs_markers(part)
+            segments = parse_red_letter_segments(part_without_strongs, show_red_letters)
             clean_plain = clean_reading_text("".join(seg["text"] for seg in segments))
 
             if clean_plain:
                 current.append({
                     "verse": row["verse"],
                     "text": clean_plain,
-                    "segments": segments
+                    "segments": segments,
+                    "strong_spans": strong_spans_for_text(strongs_annotations, clean_plain)
                 })
 
             if idx < len(parts) - 1:
@@ -1607,6 +1652,85 @@ async def dictionary_lookup(word: str):
             status_code=503,
             detail="The dictionary database could not be read.",
         ) from error
+
+
+@app.get("/api/strongs/lookup")
+async def strongs_lookup(number: str):
+    code = normalize_strongs_code(number)
+    if not code:
+        raise HTTPException(status_code=400, detail="Enter a valid Strong’s number, such as H430 or G3056.")
+    if not STRONGS_LEXICON_PATH.is_file():
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon database is unavailable.")
+    connection = get_conn()
+    try:
+        entry = lexicon_entries(connection, [code]).get(code)
+        if entry is None:
+            raise HTTPException(status_code=404, detail=f"No lexicon entry was found for {code}.")
+        return {**entry, "number": code}
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon could not be read.") from error
+    finally:
+        connection.close()
+
+
+@app.get("/api/strongs/usages")
+async def strongs_usage_lookup(number: str):
+    code = normalize_strongs_code(number)
+    if not code:
+        raise HTTPException(status_code=400, detail="Enter a valid Strong’s number, such as H430 or G3056.")
+    if not STRONGS_LEXICON_PATH.is_file():
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon database is unavailable.")
+    connection = get_conn()
+    try:
+        result = strongs_usages(connection, code, BOOK_NAMES)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"No lexicon entry was found for {code}.")
+        return result
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Strong’s usage data could not be read.") from error
+    finally:
+        connection.close()
+
+
+@app.get("/strongs/{number}", response_class=HTMLResponse)
+async def strongs_detail_page(request: Request, number: str):
+    code = normalize_strongs_code(number)
+    if not code:
+        raise HTTPException(status_code=404, detail="Strong’s number not found.")
+    if not STRONGS_LEXICON_PATH.is_file():
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon database is unavailable.")
+    connection = get_conn()
+    try:
+        result = strongs_usages(connection, code, BOOK_NAMES)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"No lexicon entry was found for {code}.")
+        for usage in result["usages"]:
+            usage["url"] = f"/?q={quote_plus(usage['reference'])}&granularity=Passage&showStrongs=1"
+        return templates.TemplateResponse(
+            request=request,
+            name="strongs.html",
+            context={"entry": result},
+        )
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Strong’s usage data could not be read.") from error
+    finally:
+        connection.close()
+
+
+@app.post("/api/strongs/by-english-words")
+async def strongs_for_dictionary_words(payload: StrongEnglishWordsRequest):
+    words = [word.strip() for word in payload.words if word.strip()]
+    if len(words) > 100:
+        raise HTTPException(status_code=400, detail="Request at most 100 dictionary words at a time.")
+    if not STRONGS_LEXICON_PATH.is_file():
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon database is unavailable.")
+    connection = get_conn()
+    try:
+        return strongs_for_english_words(connection, words)
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Strong’s word translations could not be read.") from error
+    finally:
+        connection.close()
 
 
 @app.get("/api/config")

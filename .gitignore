@@ -1,3 +1,12 @@
 .local-scripts/
 book_order_leaderboard.json
 .book_order_leaderboard.*.tmp
+
+# Python environments and bytecode
+.venv/
+__pycache__/
+*.py[cod]
+
+# PyInstaller intermediates and generated distributions
+/build/
+/dist/

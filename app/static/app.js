@@ -12,7 +12,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const dictionaryPopoverContent = document.getElementById('dictionaryPopoverContent');
   const dictionaryPopoverLink = document.getElementById('dictionaryPopoverLink');
   const dictionaryPopoverClose = document.getElementById('dictionaryPopoverClose');
+  const strongsPopover = document.getElementById('strongsPopover');
+  const strongsPopoverNumber = document.getElementById('strongsPopoverNumber');
+  const strongsPopoverLemma = document.getElementById('strongsPopoverLemma');
+  const strongsPopoverContent = document.getElementById('strongsPopoverContent');
+  const strongsPopoverLink = document.getElementById('strongsPopoverLink');
+  const strongsPopoverClose = document.getElementById('strongsPopoverClose');
   const definitionsToggle = document.getElementById('showDefinitions');
+  const strongsToggle = document.getElementById('showStrongs');
   const searchType = document.getElementById('searchType');
   const bookGroup = document.getElementById('bookGroup');
   const referenceStyle = document.getElementById('referenceStyle');
@@ -94,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let dictionaryPopoverRequest = 0;
   let dictionaryPopoverShowTimer = null;
   let dictionaryPopoverHideTimer = null;
+  const strongsLookupCache = new Map();
+  let activeStrongsMarker = null;
+  let strongsPopoverRequest = 0;
+  let strongsPopoverHideTimer = null;
   let readingNavigationState = {
     entries: [],
     loading: false
@@ -201,6 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showReferenceLinks: Boolean(referenceLinkToggle ? referenceLinkToggle.checked : params.get('showReferenceLinks') === '1' || params.get('showReferenceLinks') === 'true'),
       highlight: Boolean(highlightToggle ? highlightToggle.checked : params.get('highlight') === '1' || params.get('highlight') === 'true'),
       showRedLetters: Boolean(redLetterToggle ? redLetterToggle.checked : params.get('showRedLetters') === '1' || params.get('showRedLetters') === 'true'),
+      showStrongs: Boolean(strongsToggle ? strongsToggle.checked : params.get('showStrongs') === '1' || params.get('showStrongs') === 'true'),
       newLineVerse: Boolean(inlineVerseNumbersToggle ? inlineVerseNumbersToggle.checked : params.get('newLineVerse') === '1' || params.get('newLineVerse') === 'true')
     };
   }
@@ -239,6 +251,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeRedLetters = overrides.showRedLetters ?? (redLetterToggle ? redLetterToggle.checked : currentParams.get('showRedLetters') === '1' || currentParams.get('showRedLetters') === 'true');
     params.set('showRedLetters', activeRedLetters ? '1' : '0');
 
+    const activeStrongs = overrides.showStrongs ?? (strongsToggle ? strongsToggle.checked : currentParams.get('showStrongs') === '1' || currentParams.get('showStrongs') === 'true');
+    params.set('showStrongs', activeStrongs ? '1' : '0');
+
     const activeReferenceLinks = overrides.showReferenceLinks ?? (referenceLinkToggle ? referenceLinkToggle.checked : currentParams.get('showReferenceLinks') === '1' || currentParams.get('showReferenceLinks') === 'true');
     params.set('showReferenceLinks', activeReferenceLinks ? '1' : '0');
 
@@ -269,6 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
       reference_position: referencePosition ? referencePosition.value : undefined,
       highlight: activeSettings.highlight,
       showRedLetters: activeSettings.showRedLetters,
+      showStrongs: activeSettings.showStrongs,
       showReferenceLinks: activeSettings.showReferenceLinks,
       newLineVerse: activeSettings.newLineVerse
     });
@@ -348,6 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
         highlight: typeof saved.highlight === 'boolean' ? saved.highlight : undefined,
         showReferenceLinks: typeof saved.showReferenceLinks === 'boolean' ? saved.showReferenceLinks : undefined,
         showDefinitions: typeof saved.showDefinitions === 'boolean' ? saved.showDefinitions : undefined,
+        showStrongs: typeof saved.showStrongs === 'boolean' ? saved.showStrongs : undefined,
         preserveNotes: typeof saved.preserveNotes === 'boolean' ? saved.preserveNotes : undefined,
         newLineVerse: typeof saved.newLineVerse === 'boolean' ? saved.newLineVerse : undefined
       };
@@ -367,6 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
       highlight: Boolean(highlightToggle?.checked),
       showReferenceLinks: Boolean(referenceLinkToggle?.checked),
       showDefinitions: Boolean(definitionsToggle?.checked),
+      showStrongs: Boolean(strongsToggle?.checked),
       preserveNotes: Boolean(preserveNotesToggle?.checked),
       newLineVerse: Boolean(inlineVerseNumbersToggle?.checked)
     };
@@ -380,6 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fallbackNewLineVerse = defaults.newLineVerse ?? Boolean(inlineVerseNumbersToggle ? inlineVerseNumbersToggle.checked : false);
     const fallbackHighlight = defaults.highlight ?? Boolean(highlightToggle ? highlightToggle.checked : true);
     const fallbackShowRedLetters = defaults.showRedLetters ?? Boolean(redLetterToggle ? redLetterToggle.checked : true);
+    const fallbackShowStrongs = defaults.showStrongs ?? Boolean(strongsToggle ? strongsToggle.checked : false);
     const fallbackShowReferenceLinks = defaults.showReferenceLinks ?? Boolean(referenceLinkToggle ? referenceLinkToggle.checked : false);
     const fallbackReferenceStyle = defaults.reference_style ?? (referenceStyle ? referenceStyle.value : 'Wikilink');
     const fallbackReferencePosition = defaults.reference_position ?? (referencePosition ? referencePosition.value : 'Ref First');
@@ -391,6 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showReferenceLinks: params.has('showReferenceLinks') ? normalizeBooleanQueryValue(params.get('showReferenceLinks'), fallbackShowReferenceLinks) : fallbackShowReferenceLinks,
       highlight: params.has('highlight') ? normalizeBooleanQueryValue(params.get('highlight'), fallbackHighlight) : fallbackHighlight,
       showRedLetters: params.has('showRedLetters') ? normalizeBooleanQueryValue(params.get('showRedLetters'), fallbackShowRedLetters) : fallbackShowRedLetters,
+      showStrongs: params.has('showStrongs') ? normalizeBooleanQueryValue(params.get('showStrongs'), fallbackShowStrongs) : fallbackShowStrongs,
       reference_style: params.has('reference_style') ? (params.get('reference_style') || fallbackReferenceStyle) : fallbackReferenceStyle,
       reference_position: params.has('reference_position') ? (params.get('reference_position') || fallbackReferencePosition) : fallbackReferencePosition
     };
@@ -581,6 +601,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return {
       highlight: Boolean(highlightCheckbox && highlightCheckbox.checked),
       show_red_letters: Boolean(redLetterCheckbox && redLetterCheckbox.checked),
+      show_strongs: Boolean(strongsToggle && strongsToggle.checked),
       show_reference_links: Boolean(referenceLinkCheckbox && referenceLinkCheckbox.checked)
     };
   }
@@ -744,7 +765,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (input) input.disabled = isLoading;
   }
 
-  function buildVerseSlices(text, highlightSpans = [], redSegments = [], enableHighlight = true, enableRedLetters = true) {
+  function buildVerseSlices(text, highlightSpans = [], redSegments = [], enableHighlight = true, enableRedLetters = true, strongSpans = []) {
     if (!text) return [];
 
     const boundaries = new Set([0, text.length]);
@@ -775,6 +796,14 @@ document.addEventListener('DOMContentLoaded', () => {
         offset += segText.length;
       });
     }
+
+    strongSpans.forEach((span) => {
+      const start = Number(span?.start);
+      const end = Number(span?.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+      boundaries.add(Math.max(0, start));
+      boundaries.add(Math.min(text.length, end));
+    });
 
     const sliceStarts = Array.from(boundaries).sort((a, b) => a - b);
     const slices = [];
@@ -823,7 +852,10 @@ document.addEventListener('DOMContentLoaded', () => {
         end,
         text: chunk,
         highlighted: isHighlighted,
-        red: isRedLetter
+        red: isRedLetter,
+        strongCodes: strongSpans
+          .filter((span) => Number(span?.end) === end && Number(span?.start) < end)
+          .flatMap((span) => Array.isArray(span?.codes) ? span.codes : [])
       });
     }
 
@@ -894,6 +926,120 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     parent.appendChild(node);
   }
+
+  function appendStrongMarkers(parent, codes, enabled = Boolean(strongsToggle?.checked)) {
+    if (!enabled || !Array.isArray(codes)) return;
+    codes.forEach((code) => {
+      const number = String(code || '').toUpperCase();
+      if (!/^[HG][1-9]\d*$/.test(number)) return;
+      const marker = document.createElement('a');
+      marker.className = 'strongs-marker';
+      marker.href = `/strongs/${encodeURIComponent(number)}`;
+      marker.target = '_blank';
+      marker.rel = 'noopener';
+      marker.dataset.strongsNumber = number;
+      marker.textContent = number;
+      marker.setAttribute('aria-label', `Strong’s ${number}; hover or focus for definition; opens usages`);
+      marker.setAttribute('aria-haspopup', 'dialog');
+      marker.setAttribute('aria-controls', 'strongsPopover');
+      marker.title = `Strong’s ${number}`;
+      parent.append(marker);
+    });
+  }
+
+  function positionStrongsPopover(marker) {
+    if (!strongsPopover || strongsPopover.hidden || !marker?.isConnected) return;
+    const markerRect = marker.getBoundingClientRect();
+    const popoverRect = strongsPopover.getBoundingClientRect();
+    const edge = 10;
+    const left = Math.min(Math.max(edge, markerRect.left), window.innerWidth - popoverRect.width - edge);
+    const belowTop = markerRect.bottom + 8;
+    const top = belowTop + popoverRect.height <= window.innerHeight - edge
+      ? belowTop
+      : Math.max(edge, markerRect.top - popoverRect.height - 8);
+    strongsPopover.style.left = `${left}px`;
+    strongsPopover.style.top = `${top}px`;
+  }
+
+  async function openStrongsPopover(marker) {
+    if (!strongsPopover || !marker?.isConnected || !marker.dataset.strongsNumber) return;
+    clearTimeout(strongsPopoverHideTimer);
+    activeStrongsMarker = marker;
+    const number = marker.dataset.strongsNumber;
+    strongsPopover.hidden = false;
+    strongsPopoverNumber.textContent = number;
+    strongsPopoverLemma.textContent = 'Loading lexicon entry…';
+    strongsPopoverContent.textContent = '';
+    strongsPopoverLink.href = marker.href;
+    positionStrongsPopover(marker);
+
+    const requestId = ++strongsPopoverRequest;
+    try {
+      let entry = strongsLookupCache.get(number);
+      if (!strongsLookupCache.has(number)) {
+        const response = await fetch(`/api/strongs/lookup?${new URLSearchParams({ number })}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'The Strong’s lookup failed.');
+        entry = data;
+        strongsLookupCache.set(number, entry);
+      }
+      if (requestId !== strongsPopoverRequest || activeStrongsMarker !== marker) return;
+      strongsPopoverLemma.textContent = entry.lemma || 'Lemma unavailable';
+      strongsPopoverLemma.dir = number.startsWith('H') ? 'rtl' : 'ltr';
+      const details = [entry.xlit, entry.pronounce].filter(Boolean).join(' · ');
+      if (details) {
+        const detailLine = document.createElement('p');
+        detailLine.className = 'strongs-popover-meta';
+        detailLine.textContent = details;
+        strongsPopoverContent.append(detailLine);
+      }
+      const definition = document.createElement('p');
+      definition.textContent = entry.description || 'Definition unavailable.';
+      strongsPopoverContent.append(definition);
+      strongsPopoverLink.textContent = 'Open Strong’s entry and usages';
+      positionStrongsPopover(marker);
+    } catch (error) {
+      if (requestId !== strongsPopoverRequest) return;
+      strongsPopoverLemma.textContent = error.message || 'The Strong’s lookup failed.';
+    }
+  }
+
+  function closeStrongsPopover() {
+    if (!strongsPopover) return;
+    clearTimeout(strongsPopoverHideTimer);
+    strongsPopoverRequest += 1;
+    activeStrongsMarker = null;
+    strongsPopover.hidden = true;
+  }
+
+  function scheduleStrongsPopoverClose() {
+    clearTimeout(strongsPopoverHideTimer);
+    strongsPopoverHideTimer = setTimeout(closeStrongsPopover, 220);
+  }
+
+  results?.addEventListener('pointerover', (event) => {
+    const marker = event.target.closest('.strongs-marker');
+    if (marker && !marker.contains(event.relatedTarget)) openStrongsPopover(marker);
+  });
+  results?.addEventListener('pointerout', (event) => {
+    const marker = event.target.closest('.strongs-marker');
+    if (marker && !marker.contains(event.relatedTarget)) scheduleStrongsPopoverClose();
+  });
+  results?.addEventListener('focusin', (event) => {
+    const marker = event.target.closest('.strongs-marker');
+    if (marker) openStrongsPopover(marker);
+  });
+  results?.addEventListener('focusout', (event) => {
+    if (event.target.closest('.strongs-marker')) scheduleStrongsPopoverClose();
+  });
+  strongsPopover?.addEventListener('pointerover', () => clearTimeout(strongsPopoverHideTimer));
+  strongsPopover?.addEventListener('pointerout', (event) => {
+    if (!strongsPopover.contains(event.relatedTarget)) scheduleStrongsPopoverClose();
+  });
+  strongsPopoverClose?.addEventListener('click', closeStrongsPopover);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && strongsPopover && !strongsPopover.hidden) closeStrongsPopover();
+  });
 
   function positionDictionaryPopover(wordButton) {
     if (!dictionaryPopover || dictionaryPopover.hidden || !wordButton?.isConnected) return;
@@ -1156,6 +1302,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function createStyledVerseNode(item, options = {}) {
     const text = String(item?.verse_text || '');
+    const showStrongs = Boolean(options.show_strongs ?? strongsToggle?.checked);
+    const strongSpans = Array.isArray(item?.strong_spans) ? item.strong_spans : [];
     if (!text) {
       return document.createTextNode('');
     }
@@ -1169,7 +1317,8 @@ document.addEventListener('DOMContentLoaded', () => {
       highlightSpans,
       Array.isArray(item?.segments) ? item.segments : [],
       Boolean(options.highlight),
-      Boolean(options.show_red_letters)
+      Boolean(options.show_red_letters),
+      strongSpans
     );
 
     if (!slices.length) {
@@ -1177,12 +1326,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const fragment = document.createDocumentFragment();
-    slices.forEach(({ text: sliceText, highlighted, red }) => {
+    appendStrongMarkers(
+      fragment,
+      strongSpans.filter((span) => Number(span?.start) === 0 && Number(span?.end) === 0)
+        .flatMap((span) => Array.isArray(span?.codes) ? span.codes : []),
+      showStrongs
+    );
+    slices.forEach(({ text: sliceText, highlighted, red, strongCodes }) => {
       const splitSegments = splitBracketedText(sliceText);
 
       splitSegments.forEach(({ text: segmentText, bracketed }) => {
         appendStyledTextSegment(fragment, segmentText, { bracketed, highlighted, red });
       });
+      appendStrongMarkers(fragment, strongCodes, showStrongs);
     });
 
     return fragment;
@@ -1540,20 +1696,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderReadingVerseSegments(verse, options = {}) {
     const showRedLetters = Boolean(options.showRedLetters ?? getUrlReadSettings().showRedLetters ?? true);
+    const showStrongs = Boolean(options.showStrongs ?? strongsToggle?.checked);
     const showHighlights = Boolean(highlightToggle?.checked ?? getUrlReadSettings().highlight);
     const wrap = document.createElement('span');
     const segments = Array.isArray(verse?.segments) ? verse.segments : [];
+    const strongSpans = Array.isArray(verse?.strong_spans) ? verse.strong_spans : [];
+    let segmentOffset = 0;
+    appendStrongMarkers(
+      wrap,
+      strongSpans.filter((span) => Number(span?.start) === 0 && Number(span?.end) === 0)
+        .flatMap((span) => Array.isArray(span?.codes) ? span.codes : []),
+      showStrongs
+    );
 
     const renderSegment = (segmentText, red = false) => {
+      const currentOffset = segmentOffset;
+      segmentOffset += segmentText.length;
       if (!segmentText) return;
+
+      const localStrongSpans = strongSpans.flatMap((span) => {
+        const start = Number(span?.start);
+        const end = Number(span?.end);
+        if (start < currentOffset || end > currentOffset + segmentText.length || end <= start) return [];
+        return [{ ...span, start: start - currentOffset, end: end - currentOffset }];
+      });
 
       buildVerseSlices(
         segmentText,
         getSelectedInsightWordSpans(segmentText),
         [],
         showHighlights,
-        false
-      ).forEach(({ text: sliceText, highlighted }) => {
+        false,
+        localStrongSpans
+      ).forEach(({ text: sliceText, highlighted, strongCodes }) => {
         splitBracketedText(sliceText).forEach(({ text: partText, bracketed }) => {
           appendStyledTextSegment(wrap, partText, {
             bracketed,
@@ -1561,6 +1736,7 @@ document.addEventListener('DOMContentLoaded', () => {
             red: showRedLetters && red
           });
         });
+        appendStrongMarkers(wrap, strongCodes, showStrongs);
       });
     };
 
@@ -1928,6 +2104,7 @@ document.addEventListener('DOMContentLoaded', () => {
           granularity: activeGranularity,
           focus: queryReference,
           showRedLetters: String(Boolean(getCurrentDisplaySettings().showRedLetters)),
+          showStrongs: String(Boolean(getCurrentDisplaySettings().showStrongs)),
           reference_style: String(referenceStyle ? referenceStyle.value : 'Wikilink'),
           reference_position: String(referencePosition ? referencePosition.value : 'Ref First'),
           highlight: String(Boolean(highlightToggle ? highlightToggle.checked : true)),
@@ -2194,7 +2371,8 @@ document.addEventListener('DOMContentLoaded', () => {
         highlight: Boolean(displayOptions.highlight),
         lookup_extracted: true,
         preserve_notes: Boolean(preserveNotesToggle?.checked),
-        show_red_letters: Boolean(displayOptions.show_red_letters)
+        show_red_letters: Boolean(displayOptions.show_red_letters),
+        show_strongs: Boolean(displayOptions.show_strongs)
       })
     });
 
@@ -2257,10 +2435,58 @@ document.addEventListener('DOMContentLoaded', () => {
     return reference ? `${reference}\n${paragraphs}`.trim() : paragraphs.trim();
   }
 
+  function buildDefaultCopyAllText(data) {
+    const sections = [];
+    const wordForms = Array.isArray(data?.wildcard_summary) ? data.wildcard_summary : [];
+    const books = Array.isArray(data?.insights?.books) ? data.insights.books : [];
+    const words = Array.isArray(data?.insights?.words) ? data.insights.words : [];
+    const seenReferences = new Set();
+    const verseEntries = (Array.isArray(data?.items) ? data.items : [])
+      .map((item) => {
+        const reference = String(item?.reference || '').trim();
+        const verseText = String(item?.verse_text || '').trim();
+        if (!reference || !verseText || seenReferences.has(reference)) return '';
+        seenReferences.add(reference);
+        return item?.reference_position === 'Ref Last'
+          ? `${verseText} ${reference}`
+          : `${reference} ${verseText}`;
+      })
+      .filter(Boolean);
+
+    if (wordForms.length) {
+      sections.push('#Word Forms', wordForms.map((entry) => `- ${entry.word} (${entry.matches})`).join('\n'));
+    }
+
+    sections.push(
+      [
+        'Verses by book',
+        books.map((book) => `${book.name}: ${book.count}`).join('\n')
+      ].filter(Boolean).join('\n')
+    );
+    sections.push(
+      [
+        'Other words in these verses',
+        words.map((word) => `${word.word}: ${word.count}`).join('\n')
+      ].filter(Boolean).join('\n')
+    );
+    sections.push(['References:', verseEntries.join('\n')].filter(Boolean).join('\n'));
+
+    return sections.join('\n\n').trim();
+  }
+
   function buildCurrentViewText() {
     const viewData = lastResultsData || {};
     const isPassageMode = (granularitySelect?.value || 'Verse') === 'Passage';
     const readingItems = Array.isArray(viewData.reading_items) ? viewData.reading_items : [];
+
+    if (
+      !preserveNotesToggle?.checked &&
+      !isPassageMode &&
+      viewData.query_mode === 'text' &&
+      (referenceStyle?.value || 'Wikilink') === 'Wikilink'
+    ) {
+      return buildDefaultCopyAllText(viewData);
+    }
 
     if (
       preserveNotesToggle?.checked &&
@@ -2463,7 +2689,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
       }
-      renderResults(applyReferenceModeToData({ ...lastResultsData }));
+      renderResults(lastResultsData);
     }
   }
 
@@ -2473,6 +2699,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (redLetterToggle) {
     redLetterToggle.addEventListener('change', rerenderForDisplayChange);
+  }
+
+  if (strongsToggle) {
+    strongsToggle.addEventListener('change', rerenderForDisplayChange);
   }
 
   if (referenceLinkToggle) {
@@ -2642,6 +2872,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'referenceStyle',
     'referencePosition',
     'showRedLetters',
+    'showStrongs',
     'suppressParagraphs',
     'highlightMatches',
     'showReferenceLinks',

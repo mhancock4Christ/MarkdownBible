@@ -8,7 +8,7 @@ from app.dictionary_store import search_dictionary
 
 @pytest.fixture
 def dictionary_db(tmp_path):
-    database_path = tmp_path / "dictionary.db"
+    database_path = tmp_path / "websters1828.sqlite"
     with sqlite3.connect(database_path) as connection:
         connection.execute(
             """

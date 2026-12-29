@@ -5,6 +5,44 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../static/app.js'), 'utf8');
+const copyFormatterStart = source.indexOf('function buildDefaultCopyAllText');
+assert.notStrictEqual(copyFormatterStart, -1, 'buildDefaultCopyAllText helper is missing');
+const copyFormatterEnd = source.indexOf('\n  function ', copyFormatterStart + 1);
+const copyFormatterSnippet = source.slice(copyFormatterStart, copyFormatterEnd);
+const copyFormatterContext = vm.createContext({});
+vm.runInContext(`${copyFormatterSnippet}; this.buildDefaultCopyAllText = buildDefaultCopyAllText;`, copyFormatterContext);
+
+test('default Wikilink Copy output includes insight sections and verse text', () => {
+  const text = copyFormatterContext.buildDefaultCopyAllText({
+    wildcard_summary: [{ word: 'walk', matches: 2 }],
+    insights: {
+      books: [{ name: 'John', count: 2 }],
+      words: [{ word: 'light', count: 4 }]
+    },
+    items: [
+      { reference: '[[John 1.1]]', verse_text: 'In the beginning was the Word.', reference_position: 'Ref First' },
+      { reference: '[[John 1.2]]', verse_text: 'The same was in the beginning.', reference_position: 'Ref Last' },
+      { reference: '[[John 1.1]]', verse_text: 'Duplicate entry.', reference_position: 'Ref First' }
+    ]
+  });
+
+  assert.equal(text, [
+    '#Word Forms',
+    '',
+    '- walk (2)',
+    '',
+    'Verses by book',
+    'John: 2',
+    '',
+    'Other words in these verses',
+    'light: 4',
+    '',
+    'References:',
+    '[[John 1.1]] In the beginning was the Word.',
+    'The same was in the beginning. [[John 1.2]]'
+  ].join('\n'));
+});
+
 const start = source.indexOf('function normalizeReferenceForUrl');
 assert.notStrictEqual(start, -1, 'normalizeReferenceForUrl helper is missing');
 
