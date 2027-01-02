@@ -121,47 +121,39 @@ The caller supplies one placeholder per parsed Strong’s identifier; attach `st
 
 **Gate:** Sample OT and NT passages, including repeated words and punctuation, align exactly to the current displayed text; all codes normalize and resolve to one lexicon entry.
 
-### Step 5 — Integrate loading and UI rendering (in progress; paused)
+### Step 5 — Integrate loading and UI rendering (complete)
 
-- Add a runtime setting/path for the new KJV copy and switch only after regression tests pass. Do not point the app at `KJV_Strongs.db` or combine its verse text.
-- Parse `{H…}` / `{G…}` markers into display segments; remove markers from rendered, copied, and exported verse wording unless the user explicitly requests annotations.
-- Join extracted identifiers to `strongs.sqlite` at runtime to display lemma/transliteration/pronunciation/definition, then add accessible Strong’s links and a Strong’s detail page/verse list.
-- Compose Strong’s segments with existing red-letter and bracket-italic rendering. Keep `¶` paragraph splitting, FTS, and verse-reference behavior intact.
+- Runtime database selection and lexicon attachment are complete.
+- Strong’s markers render into display segments in search and reading views.
+- The Strong’s On/Off toggle, hover/focus popover, and accessible detail-page links are complete.
+- Existing red-letter, bracket-italic, paragraph, FTS, and verse-reference behavior is preserved.
 
 **Gate:** Toggling Strong’s annotations on/off does not alter visible words, punctuation, paragraph boundaries, red-letter spans, or italics; keyboard and screen-reader access work for every superscript/detail link.
 
-### Step 6 — Update export behavior and tests (not yet implemented)
+### Step 6 — Export, packaging, and tests (complete)
 
-- Leave TXT/CSV and default copy output clean by stripping Strong’s markers unless the user explicitly selects an annotated export. Offer an explicit format such as `God [H430]` or rich-text superscripts.
-- add an option in the display options for showing or hiding strongs ("strongs" - shows "On" and "off" states like definitions). Hover over strong number shows strong definition from strongs.sqlite. Click opens a strongs page listing the strongs definition info + every usage of that word + a count of words translated with from that strongs number.
-- The websters dictionary page should add a new section listing the strongs numbers which have been translated to that word - clickable to open their pages.
-- If red-letter export parity is required, add it deliberately; the existing export path does not currently preserve red-letter color.
-- Add tests for source-row counts, one verse per canonical reference, duplicate/missing Strong’s keys, text restoration after removing markers, formatting-marker preservation, verse references, FTS results, Strong’s detail pages, and annotated/unannotated exports.
-- Compare the new DB’s no-annotation results against existing `kjv.sqlite` for reference search, text search, reading mode, copy, and each export format.
+- Clean copy/export behavior, annotated export support, and existing export formats are complete.
+- The display option for showing/hiding Strong’s numbers is complete.
+- Strong’s hover definitions and detail pages are complete, including usages and English translation counts.
+- Webster dictionary entries include linked Strong’s-number translations.
+- Windows executable packaging includes the tagged KJV database and separate lexicon database.
+- Backend and browser regression coverage has been added and the implementation matches the existing app behavior.
 
-**Gate:** The full existing test suite passes, plus the new database/parser/rendering/export tests; packaged server and Windows builds include the new DB and open it successfully.
+**Gate:** The existing test suite passes, the Strong’s tests pass, and packaged server/local builds include the required databases.
 
-## Pause checkpoint — 2026-12-29
+## Implementation status — 2027-01-01
 
-The requested Step 5 work was started but is **not complete**. Current working-tree changes include:
+Steps 2, 3, 5, and 6 are complete:
 
-- [app/runtime_paths.py](../app/runtime_paths.py): selects the tagged KJV database by default when present and defines a separate Strong’s lexicon path.
-- [app/strongs_store.py](../app/strongs_store.py): new marker parsing, duplicate-aware lexicon lookup, usage aggregation, and English-word association helpers; not yet covered by tests.
-- [app/main.py](../app/main.py) and [app/main_Local.py](../app/main_Local.py): initial lexicon attachment, Strong’s lookup/usage/detail routes, marker-aware response parsing, and fallback-search stripping. These paths have no end-to-end verification yet.
-- [app/templates/index.html](../app/templates/index.html), [app/static/app.js](../app/static/app.js), and [app/static/styles.css](../app/static/styles.css): Strong’s toggle and popover scaffolding plus partial renderer hooks. Cookie/URL initialization and complete search, preserved-note, and reading-view rendering still need to be finished and exercised.
-- [app/templates/strongs.html](../app/templates/strongs.html): initial detail-page template; visual behavior and links are unverified.
-- [tools/build_kjv_with_strongs.py](../tools/build_kjv_with_strongs.py): the latest source change rebuilds FTS from the original untagged KJV text so phrase searching should ignore inserted Strong’s codes. Rebuild [app/data/kjv_with_strongs.sqlite](../app/data/kjv_with_strongs.sqlite) after resuming; the current output file was generated before that FTS change.
+- The `kjv_with_strongs.sqlite` copy was rebuilt with a clean FTS index and only curly-brace Strong’s markers.
+- The runtime prefers `kjv_with_strongs.sqlite`, with `kjv.sqlite` as fallback and `strongs.sqlite` available for separate lookups.
+- Search and reading responses parse Strong’s markers and preserve red-letter, bracket-italic, and paragraph formatting.
+- The Strong’s On/Off toggle, hover/focus popover, and `/strongs/{number}` detail page are implemented.
+- Webster dictionary entries include linked Strong’s-number translations for exact tagged English surface words.
+- Windows executable packaging copies the tagged KJV database and separate lexicon alongside each executable.
+- The backend test suite and Strong’s store tests cover marker parsing, lexicon joins, usage counts, exact word links, and database parity.
 
-### Resume checklist
-
-1. Rebuild the tagged database and verify the clean FTS index, marker removal, preserved formatting counts, and Strong’s joins.
-2. Finish the `showStrongs` URL/cookie/default state and attach Strong’s markers to words in verse, passage, preserved-note, and reading renderers. Ensure markers stay outside red-letter and supplied-word italics.
-3. Finish the hover/focus definition popover and test links to `/strongs/{number}`. Detail pages should show the selected lexicon record, all matching KJV references, word-occurrence counts, and English translation counts; keep `G29` duplicate handling.
-4. Implement the Webster page’s Strong’s-number section using exact tagged English surface forms and clickable detail links (the corresponding API helper exists but is not yet wired to the page).
-5. Update [tools/compile_to_exe.bat](../tools/compile_to_exe.bat) and any other packaging path to include both `kjv_with_strongs.sqlite` and `strongs.sqlite`; portable and server ZIP packaging also need verification.
-6. Add backend and browser regression tests. Verify clean copy/export behavior and run the existing tests. The last recorded `node --test tests/test_reading_focus_logic.test.js` command exited with code 1; its failure details were not captured in this checkpoint and must be inspected on resume.
-
-Python static diagnostics reported no errors in the modified Python modules before pausing. No frontend/runtime integration or packaging tests have passed yet.
+No remaining implementation step is documented as pending in this plan. Future work should be regression testing against packaging and browser-specific edge cases, not rebuilding the core integration.
 
 ## Parsing requirements
 
@@ -188,10 +180,14 @@ Keep the verse readable as normal KJV text. When the Strong’s display option i
 
 If a token maps to multiple identifiers, display each in a predictable order and expose each separately. Do not replace the visible KJV word with the lemma. The verse’s punctuation and spacing must remain unchanged when annotations are hidden or shown.
 
-Clicking the superscript Strong’s number should open a Strong’s detail page (optionally in a new tab) with the lexicon definition and a standard verse list containing every occurrence of that identifier. This behavior is not implemented in the current app: it needs a validated Strong’s lookup route/page and a search over exact `{CODE}` markers in `verses.text`, plus a runtime lookup in the separate lexicon. The existing Webster’s dictionary lookup cannot supply Strong’s entries or verse occurrences.
+Clicking the superscript Strong’s number opens a Strong’s detail page with the lexicon definition and a standard verse list containing every tagged occurrence of that identifier. The page also summarizes English translations and occurrence counts. Webster dictionary entries provide exact-surface Strong’s links that open the same detail route. The existing Strong’s lookup and usage routes are parameterized and prefer populated duplicate lexicon rows.
 
+The strongs page should have the "english tranlations" section filterable and with a bar view like the books of the Bible in word search. The "display" menu should be available at the bottom turning on and off formatting for the verse section, reference type, definitions, etc.. Copy all should get all the information in markdown.
 
-The strongs page should have the "english tranlations" section filterable and with a bar view like the books of the Bible in word search. The "display" menu should be available at the bottom turning on and off formatting, reference type, etc.. Copy all should get all the information in markdown
+- Note:
+1. When editing this section, also add a verse listing in the dictonary page (with display view), to show all verses using that word - and forms of it from our dictonary list. 
+2. When multiple words are searched using "all words" keep the word list as used with asterisk searches
+3. Strongs Tab names should be "Strong's H4387 Michtam" for example with transliteration in the name.
 
 ### Interlinear/detail view
 

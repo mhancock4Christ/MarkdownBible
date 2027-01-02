@@ -484,3 +484,12 @@ def test_apostrophe_search_finds_literal_matches_in_sqlite_fallback():
     assert rows_words
     assert any(row[1] == 40 and row[2] == 8 and row[3] == 14 for row in rows_phrase)
     assert any(row[1] == 43 and row[2] == 1 and row[3] == 40 for row in rows_words)
+
+
+def test_strongs_usage_link_uses_exact_verse_and_show_strongs():
+    url = build_reading_link("John 3:16", show_strongs=True)
+
+    assert "q=John+3" in url
+    assert "granularity=Verse" in url
+    assert "focus=John+3%3A16" in url
+    assert "showStrongs=1" in url

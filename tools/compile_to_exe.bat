@@ -34,6 +34,12 @@ mkdir "%SERVER_DIR%\data" || goto :failed
 mkdir "%LOCAL_DIR%\data" || goto :failed
 copy /Y "app\data\websters1828.sqlite" "%SERVER_DIR%\data\websters1828.sqlite" >nul || goto :failed
 copy /Y "app\data\websters1828.sqlite" "%LOCAL_DIR%\data\websters1828.sqlite" >nul || goto :failed
+copy /Y "app\data\kjv_with_strongs.sqlite" "%SERVER_DIR%\data\kjv_with_strongs.sqlite" >nul || goto :failed
+copy /Y "app\data\kjv_with_strongs.sqlite" "%LOCAL_DIR%\data\kjv_with_strongs.sqlite" >nul || goto :failed
+copy /Y "app\data\strongs.sqlite" "%SERVER_DIR%\data\strongs.sqlite" >nul || goto :failed
+copy /Y "app\data\strongs.sqlite" "%LOCAL_DIR%\data\strongs.sqlite" >nul || goto :failed
+copy /Y "app\data\kjv.sqlite" "%SERVER_DIR%\data\kjv.sqlite" >nul || goto :failed
+copy /Y "app\data\kjv.sqlite" "%LOCAL_DIR%\data\kjv.sqlite" >nul || goto :failed
 
 if exist "%BUILD_ROOT%" rmdir /s /q "%BUILD_ROOT%"
 echo Windows executables created:

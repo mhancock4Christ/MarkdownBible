@@ -29,6 +29,7 @@ from .strongs_store import (
     normalize_strongs_code,
     parse_strongs_markers,
     strong_spans_for_text,
+    strongs_details_for_english_words,
     strongs_for_english_words,
     strongs_usages,
 )
@@ -190,6 +191,8 @@ class SearchRequest(BaseModel):
 
 class StrongEnglishWordsRequest(BaseModel):
     words: list[str]
+    limit: int = 20
+    offset: int = 0
 
 
 def get_conn():
@@ -819,7 +822,7 @@ def get_fts_text_rows(cur, search_text, selected_books, search_mode):
 
 def get_sqlite_text_rows(cur, search_text, selected_books, search_mode, case_sensitive):
     placeholders = ",".join("?" for _ in selected_books)
-    text_column = f"strip_strongs({COL_TEXT})" if has_strongs_markers(cur) else COL_TEXT
+    text_column = COL_TEXT
 
     base_query = f"""
         SELECT {COL_ID}, {COL_BOOK}, {COL_CHAPTER}, {COL_VERSE}, {COL_TEXT}
@@ -1553,7 +1556,7 @@ def normalize_reading_reference(reference: str) -> str:
     return clean_reference
 
 
-def build_reading_link(reference: str, base_url: str | None = None) -> str:
+def build_reading_link(reference: str, base_url: str | None = None, show_strongs: bool = False) -> str:
     clean_reference = (reference or "").strip()
     if not clean_reference:
         return "#"
@@ -1566,6 +1569,7 @@ def build_reading_link(reference: str, base_url: str | None = None) -> str:
     path = (
         f"/?q={quote_plus(chapter_query)}"
         f"&granularity=Verse&newLineVerse=1&focus={quote_plus(clean_reference)}"
+        + ("&showStrongs=1" if show_strongs else "")
     )
     if base_url:
         base_url = str(base_url).rstrip("/")
@@ -1705,7 +1709,7 @@ async def strongs_detail_page(request: Request, number: str):
         if result is None:
             raise HTTPException(status_code=404, detail=f"No lexicon entry was found for {code}.")
         for usage in result["usages"]:
-            usage["url"] = f"/?q={quote_plus(usage['reference'])}&granularity=Passage&showStrongs=1"
+            usage["url"] = build_reading_link(usage["reference"], show_strongs=True)
         return templates.TemplateResponse(
             request=request,
             name="strongs.html",
@@ -1974,6 +1978,9 @@ async def search(payload: SearchRequest):
                 if payload.preserve_notes:
                     extracted_refs = [
                         parsed
+
+
+
                         for segment in segments
                         if segment["type"] == "reference"
                         for parsed in segment["references"]
@@ -2219,6 +2226,35 @@ async def help_page(request: Request):
         name="help.html",
         context={}
     )
+
+
+@app.post("/api/dictionary/strongs")
+async def dictionary_strongs_details(payload: StrongEnglishWordsRequest):
+    words = [word.strip() for word in payload.words if word.strip()]
+    if len(words) > 100:
+        raise HTTPException(status_code=400, detail="Request at most 100 dictionary words at a time.")
+    if not STRONGS_LEXICON_PATH.is_file():
+        raise HTTPException(status_code=503, detail="The Strong’s lexicon database is unavailable.")
+    connection = get_conn()
+    try:
+        result = strongs_details_for_english_words(
+            connection,
+            words,
+            DICTIONARY_PATH,
+            BOOK_NAMES,
+            limit=payload.limit,
+            offset=payload.offset,
+        )
+        for entry in result.values():
+            for usage in entry["verses"]:
+                usage["url"] = build_reading_link(usage["reference"], show_strongs=True)
+        return result
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Strong’s dictionary usage data could not be read.") from error
+    finally:
+        connection.close()
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Webster's 1828 Dictionary | Bible Study</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20261103-3" />
+    <link rel="stylesheet" href="/static/styles.css?v=20270102-1" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   </head>
   <body>
@@ -52,6 +52,26 @@
       </main>
     </div>
 
-    <script src="/static/dictionary.js?v=20261103-3"></script>
+    <footer id="displayOptions" class="display-options-dock" aria-label="Display options">
+      <h2 class="display-options-heading">Display options</h2>
+      <button id="displayOptionsToggle" type="button" class="display-options-toggle" aria-expanded="false" aria-controls="displayOptionsGrid">
+        <span>Display options</span><span class="accordion-arrow" aria-hidden="true">▸</span>
+      </button>
+      <div id="displayOptionsGrid" class="display-options-grid">
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="granularity" data-option-label="Group"></button><select id="granularity" hidden><option value="Verse">Verse</option><option value="Passage">Passage</option></select></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="referenceStyle" data-option-label="Reference"></button><select id="referenceStyle" hidden><option value="Wikilink">Wikilink</option><option value="Standard">Standard</option></select></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="referencePosition" data-option-label="Reference"></button><select id="referencePosition" hidden><option value="Ref First">First</option><option value="Ref Last">Last</option></select></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="showRedLetters" data-option-label="Red Letter"></button><input id="showRedLetters" type="checkbox" checked hidden /></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="suppressParagraphs" data-option-label="¶"></button><input id="suppressParagraphs" type="checkbox" checked hidden /></div>
+        <div class="display-option-item" id="highlightMatchesRow"><button type="button" class="display-option-button" data-option-control="highlightMatches" data-option-label="Highlight Search"></button><input id="highlightMatches" type="checkbox" checked hidden /></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="showReferenceLinks" data-option-label="Links"></button><input id="showReferenceLinks" type="checkbox" hidden /></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="showDefinitions" data-option-label="Definitions"></button><input id="showDefinitions" type="checkbox" checked hidden /></div>
+        <div class="display-option-item"><button type="button" class="display-option-button" data-option-control="showStrongs" data-option-label="Strong’s"></button><input id="showStrongs" type="checkbox" hidden /></div>
+        <div class="display-option-item" id="preserveNotesRow" hidden><button type="button" class="display-option-button" data-option-control="preserveNotes" data-option-label="Preserve notes"></button><input id="preserveNotes" type="checkbox" hidden /></div>
+      </div>
+    </footer>
+
+    <script src="/static/display-options.js?v=20270102-1"></script>
+    <script src="/static/dictionary.js?v=20270102-1"></script>
   </body>
 </html>

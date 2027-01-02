@@ -84,6 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
       article.append(definitionList);
     }
 
+    void appendStrongNumbers(article, word.headword);
     results.append(article);
   }
 
@@ -133,6 +134,114 @@ document.addEventListener('DOMContentLoaded', () => {
         searchButton.disabled = false;
         loadMoreButton.disabled = false;
       }
+    }
+  }
+
+  function appendStrongNumbers(article, headword) {
+    const section = document.createElement('section');
+    section.className = 'dictionary-strongs-section';
+    const status = appendText(section, 'p', 'dictionary-strongs-loading', 'Loading Strong’s details…');
+    article.append(section);
+
+    let loaded = false;
+    let verseOffset = 0;
+    let verseCount = 0;
+    let isLoading = false;
+
+    const fetchDetails = async (appendVerses = false) => {
+      if (isLoading) return;
+      if (!appendVerses && loaded) return;
+      isLoading = true;
+
+      try {
+        const response = await fetch('/api/dictionary/strongs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ words: [headword], limit: 50, offset: verseOffset })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || 'Strong’s details unavailable.');
+
+        const detail = data?.[headword.casefold?.() ?? String(headword).toLocaleLowerCase()];
+        if (!detail) {
+          section.remove();
+          return;
+        }
+
+        if (!appendVerses) {
+          loaded = true;
+          status.remove();
+
+          if (detail.strongs.length) {
+            appendText(section, 'h4', '', 'Strong’s numbers translating this word');
+            const list = document.createElement('ul');
+            detail.strongs.forEach((entry) => {
+              const item = document.createElement('li');
+              const link = document.createElement('a');
+              link.href = `/strongs/${encodeURIComponent(entry.number)}`;
+              link.textContent = entry.number;
+              item.append(link);
+
+              if (entry.xlit) appendText(item, 'span', 'dictionary-strongs-translit', entry.xlit);
+              appendText(item, 'span', 'dictionary-strongs-count', `${entry.count} occurrence${entry.count === 1 ? '' : 's'}`);
+              list.append(item);
+            });
+            section.append(list);
+          }
+
+          if (detail.verse_count) {
+            appendText(section, 'h4', 'dictionary-verse-heading', 'Verses containing this word and its forms');
+            if (detail.forms.length) {
+              appendText(section, 'p', 'dictionary-strongs-forms', `Forms: ${detail.forms.join(', ')}`);
+            }
+
+            const verseList = document.createElement('ol');
+            verseList.className = 'dictionary-verse-list';
+            section.append(verseList);
+
+            section._verseList = verseList;
+            verseCount = detail.verse_count;
+          }
+        }
+
+        if (detail.verses) {
+          detail.verses.forEach((usage) => {
+            const item = document.createElement('li');
+            item.dataset.verseUsage = 'true';
+            item.dataset.reference = usage.reference;
+            item.dataset.url = usage.url;
+
+            if (usage.words.length) {
+              appendText(item, 'span', 'dictionary-verse-words', usage.words.join(', '));
+            }
+            const textNode = appendText(item, 'p', 'dictionary-verse-text', usage.text);
+            textNode.dataset.rawText = usage.raw_text || usage.text;
+            section._verseList.append(item);
+          });
+          if (window.BibleDisplayOptions) window.BibleDisplayOptions.rerenderVerseUsages();
+          verseOffset += detail.verses.length;
+          if (verseOffset < verseCount) {
+            setTimeout(() => fetchDetails(true), 50);
+          }
+        }
+      } catch (error) {
+        status.hidden = false;
+        status.textContent = error.message || 'Strong’s details unavailable.';
+      } finally {
+        isLoading = false;
+      }
+    };
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          fetchDetails();
+        }
+      }, { rootMargin: '200px 0px' });
+      observer.observe(section);
+    } else {
+      fetchDetails();
     }
   }
 

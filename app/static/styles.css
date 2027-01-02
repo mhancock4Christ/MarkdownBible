@@ -391,7 +391,7 @@ body.dark .results li {
 }
 
 .dictionary-page {
-  padding-bottom: 40px;
+  padding-bottom: calc(var(--display-options-height, 120px) + 32px);
 }
 
 .dictionary-page h2 {
@@ -505,6 +505,9 @@ body.dark .results li {
   vertical-align: baseline;
   text-decoration: none;
   cursor: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
 }
 
 .dictionary-word:focus-visible {
@@ -821,9 +824,14 @@ body.dark .results li {
   box-shadow: inset 0 0 0 1px rgba(33, 71, 198, 0.2);
 }
 
+.verse-reference {
+  display: inline-block;
+  margin-right: 8px;
+  font-weight: 700;
+}
+
 .bracketed-phrase {
-  font-style: italic;
-  white-space: normal;
+  font-style: inherit;
 }
 
 .check-row {
@@ -1038,6 +1046,82 @@ body.dark .results li {
 
 .results li:last-child {
   border-bottom: none;
+}
+
+.dictionary-strongs-section {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.dictionary-strongs-section h4 {
+  margin: 0 0 8px;
+}
+
+.dictionary-strongs-section ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dictionary-strongs-section li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dictionary-strongs-section a {
+  font-weight: 700;
+}
+
+.dictionary-strongs-translit {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.dictionary-strongs-loading,
+.dictionary-strongs-forms {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dictionary-verse-heading {
+  margin-top: 14px !important;
+}
+
+.dictionary-verse-list {
+  margin: 8px 0 10px;
+  padding-left: 22px;
+}
+
+.dictionary-verse-list li {
+  display: list-item;
+  margin-bottom: 10px;
+}
+
+.dictionary-verse-words {
+  color: var(--muted);
+  margin-left: 8px;
+  font-size: 0.85rem;
+}
+
+.dictionary-verse-text {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.dictionary-verse-load-more {
+  display: block;
+  margin: 8px 0 0;
+}
+
+.dictionary-strongs-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 4px;
 }
 
 @media (max-width: 640px) {

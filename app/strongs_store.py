@@ -147,6 +147,7 @@ def strongs_usages(connection: sqlite3.Connection, code: str, book_names: dict[i
             "words": matched_words,
             "count": len(matched_words),
             "text": plain.translate(DISPLAY_MARKERS),
+            "raw_text": str(row["text"] or ""),
         })
 
     return {
@@ -186,3 +187,99 @@ def strongs_for_english_words(connection: sqlite3.Connection, words: list[str]) 
         for word, counts in result.items()
         if counts
     }
+
+
+def strongs_details_for_english_words(
+    connection: sqlite3.Connection,
+    words: list[str],
+    dictionary_path,
+    book_names: dict[int, str],
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, dict]:
+    """Return lazy Strong's details, inflected forms, and verse usages for headwords."""
+    if not 1 <= limit <= 100:
+        raise ValueError("Page size must be between 1 and 100.")
+    if offset < 0:
+        raise ValueError("Result offset cannot be negative.")
+
+    wanted = {str(word).strip().casefold() for word in words if str(word).strip()}
+    if not wanted:
+        return {}
+
+    forms_by_word: dict[str, set[str]] = {word: {word} for word in wanted}
+    dictionary_file = __import__("pathlib").Path(dictionary_path)
+    if dictionary_file.is_file():
+        with sqlite3.connect(dictionary_file) as dictionary_connection:
+            for word in wanted:
+                rows = dictionary_connection.execute(
+                    "SELECT form FROM lemmas WHERE root = ? COLLATE NOCASE",
+                    (word,),
+                ).fetchall()
+                for (form,) in rows:
+                    if form:
+                        forms_by_word[word].add(str(form).casefold())
+
+    result: dict[str, dict] = {}
+    for word in sorted(wanted):
+        forms = forms_by_word[word]
+        strong_counts: Counter[str] = Counter()
+        usages: list[dict] = []
+
+        rows = connection.execute(
+            "SELECT id, book, chapter, verse, text FROM verses ORDER BY id"
+        ).fetchall()
+        for row in rows:
+            plain, annotations = parse_strongs_markers(row["text"])
+            words_in_verse = [match.group() for match in WORD_RE.finditer(plain.translate(DISPLAY_MARKERS))]
+            matched_words: list[str] = []
+            matched_codes: list[str] = []
+
+            for annotation in annotations:
+                word_index = int(annotation["word_index"])
+                surface = words_in_verse[word_index] if 0 <= word_index < len(words_in_verse) else ""
+                normalized_surface = surface.casefold()
+                if normalized_surface not in forms:
+                    continue
+                matched_words.append(surface)
+                for code in annotation["codes"]:
+                    normalized_code = normalize_strongs_code(code)
+                    if normalized_code:
+                        matched_codes.append(normalized_code)
+                        strong_counts[normalized_code] += 1
+
+            if matched_words:
+                reference = f"{book_names.get(int(row['book']), row['book'])} {int(row['chapter'])}:{int(row['verse'])}"
+                usages.append({
+                    "reference": reference,
+                    "book": int(row["book"]),
+                    "chapter": int(row["chapter"]),
+                    "verse": int(row["verse"]),
+                    "words": list(dict.fromkeys(matched_words)),
+                    "codes": list(dict.fromkeys(matched_codes)),
+                    "text": plain.translate(DISPLAY_MARKERS),
+                    "raw_text": str(row["text"] or ""),
+                })
+
+        entries = lexicon_entries(connection, list(strong_counts))
+        strongs = []
+        for code, count in sorted(strong_counts.items(), key=lambda item: item[0]):
+            entry = entries.get(code, {})
+            strongs.append({
+                "number": code,
+                "count": count,
+                "lemma": entry.get("lemma") or "",
+                "xlit": entry.get("xlit") or "",
+                "pronounce": entry.get("pronounce") or "",
+                "description": entry.get("description") or "",
+            })
+
+        result[word] = {
+            "headword": word,
+            "forms": sorted(forms, key=lambda value: (value != word, value.casefold())),
+            "strongs": strongs,
+            "verse_count": len(usages),
+            "verses": usages[offset:offset + limit],
+        }
+
+    return result
